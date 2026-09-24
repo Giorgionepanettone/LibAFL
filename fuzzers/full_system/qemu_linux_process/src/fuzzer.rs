@@ -4,7 +4,8 @@ use core::time::Duration;
 use std::{env, path::PathBuf, process};
 
 #[cfg(not(feature = "nyx"))]
-use libafl::state::HasExecutions;
+// use libafl::inputs::BytesInput;
+// use libafl::state::StdState;
 use libafl::{
     corpus::{Corpus, InMemoryOnDiskCorpus, OnDiskCorpus},
     events::{launcher::Launcher, EventConfig},
@@ -21,6 +22,8 @@ use libafl::{
     state::{HasCorpus, StdState},
     Error,
 };
+type MyState<C, I> =
+    StdState<C, BytesInput, StdRand, InMemoryOnDiskCorpus<I>>;
 use libafl_bolts::{
     core_affinity::Cores,
     current_nanos,
@@ -69,20 +72,48 @@ where
         .build()
 }
 
+// #[cfg(not(feature = "nyx"))]
+// fn get_emulator<C, ET, I>(
+//     args: Vec<String>,
+//     mut modules: ET,
+// ) -> Result<
+//     Emulator<C, StdCommandManager<StdState<C, BytesInput, StdRand, InMemoryOnDiskCorpus<I>>>, StdEmulatorDriver, ET, I, StdState<C, BytesInput, StdRand, InMemoryOnDiskCorpus<I>>>,
+//     QemuInitError,
+// >
+// where
+//     ET: EmulatorModuleTuple<I, StdState<C, BytesInput, StdRand, InMemoryOnDiskCorpus<I>>> + HasAddressFilterTuple,
+//     I: HasTargetBytes + Unpin,
+//     // // S:  StdState<C, BytesInput, _, _>
+//     // S: State + HasExecutions + HasCorpus + HasCurrentTestcase
+// {
+//     // Allow linux process address space addresses as feedback
+//     modules.allow_address_range_all(&LINUX_PROCESS_ADDRESS_RANGE);
+
+//     Emulator::builder()
+//         .qemu_parameters(args)
+//         .modules(modules)
+//         .build()
+// }
 #[cfg(not(feature = "nyx"))]
-fn get_emulator<C, ET, I, S>(
+fn get_emulator<C, ET, I>(
     args: Vec<String>,
     mut modules: ET,
 ) -> Result<
-    Emulator<C, StdCommandManager<S>, StdEmulatorDriver, ET, I, S, FastSnapshotManager>,
+    Emulator<
+        C,
+        StdCommandManager<MyState<C, I>>,
+        StdEmulatorDriver,
+        ET,
+        I,
+        MyState<C, I>,
+    >,
     QemuInitError,
 >
 where
-    ET: EmulatorModuleTuple<I, S> + HasAddressFilterTuple,
+    ET: EmulatorModuleTuple<I, MyState<C, I>> + HasAddressFilterTuple,
     I: HasTargetBytes + Unpin,
-    S: HasExecutions + Unpin,
 {
-    // Allow linux process address space addresses as feedback
+    //Allow linux process address space addresses as feedback
     modules.allow_address_range_all(&LINUX_PROCESS_ADDRESS_RANGE);
 
     Emulator::builder()
@@ -150,7 +181,7 @@ pub fn fuzz() {
         let mut harness = |emulator: &mut Emulator<_, _, _, _, _, _, _>,
                            state: &mut _,
                            input: &BytesInput| unsafe {
-            match emulator.run(state, input) {
+            match emulator.run(state) {
                 Ok(res) => res.try_into().unwrap(),
                 Err(e) => match e {
                     _ => panic!("{e:?}"),

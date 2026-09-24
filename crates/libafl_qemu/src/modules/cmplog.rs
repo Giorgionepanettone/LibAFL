@@ -296,7 +296,8 @@ impl CmpLogRoutinesModule {
 
     /// # Safety
     /// Dereferences k as pointer eventually.
-    unsafe extern "C" fn on_call(k: u64, _pc: GuestAddr) {
+    unsafe extern "C" fn on_call(k: u64, _pc: GuestAddr) {   
+
         unsafe {
             if CMPLOG_ENABLED == 0 {
                 return;
@@ -312,7 +313,7 @@ impl CmpLogRoutinesModule {
             return;
         }
 
-        // if !emu.access_ok(VerifyAccess::Read, a0, 0x20) || !emu.access_ok(VerifyAccess::Read, a1, 0x20) { return; }
+        // if !qemu.access_ok(VerifyAccess::Read, a0, 0x20) || !qemu.access_ok(VerifyAccess::Read, a1, 0x20) { return; }
 
         unsafe {
             __libafl_targets_cmplog_routines(k as usize, qemu.g2h(a0), qemu.g2h(a1));

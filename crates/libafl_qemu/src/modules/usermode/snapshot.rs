@@ -308,10 +308,11 @@ impl SnapshotModule {
 
     pub fn access(&mut self, addr: GuestAddr, size: usize) {
         let start = addr & SNAPSHOT_PAGE_MASK;
-        let end = (addr + size as GuestAddr - 1) & SNAPSHOT_PAGE_MASK;
+        // let end = (addr + size as GuestAddr - 1) & SNAPSHOT_PAGE_MASK;
+        let end = addr.saturating_add(size as GuestAddr).saturating_sub(1) & SNAPSHOT_PAGE_MASK;
         /* Apparently there is a performance hit to using an inclusive range */
         #[allow(clippy::range_plus_one)]
-        for page in (start..end + 1).step_by(SNAPSHOT_PAGE_SIZE) {
+        for page in (start..end.saturating_add(1)).step_by(SNAPSHOT_PAGE_SIZE) {
             self.page_access(page);
         }
     }
@@ -588,7 +589,7 @@ impl SnapshotModule {
 
         self.maps
             .tree
-            .query(u64::from(start)..(u64::from(start) + (size as u64)))
+            .query(u64::from(start)..(u64::from(start).saturating_add(size as u64)))
             .next()
             .is_none()
     }
@@ -604,13 +605,13 @@ impl SnapshotModule {
             }
             let mut mapping = self.new_maps.lock().unwrap();
             mapping.tree.insert(
-                u64::from(start)..(u64::from(start) + (size as u64)),
+                u64::from(start)..(u64::from(start).saturating_add(size as u64)),
                 MemoryRegionInfo {
                     perms,
                     changed: true,
                 },
             );
-            mapping.size += size;
+            mapping.size = mapping.size.saturating_add(size);
             mapping.size
         };
 
@@ -633,7 +634,7 @@ impl SnapshotModule {
         }
         let mut mapping = self.new_maps.lock().unwrap();
 
-        let interval = Interval::new(u64::from(start), u64::from(start) + (size as u64));
+        let interval = Interval::new(u64::from(start), u64::from(start).saturating_add(size as u64));
         let mut found = vec![]; //  TODO optimize
         for entry in mapping.tree.query(interval) {
             found.push((*entry.interval, entry.value.perms));
@@ -680,7 +681,7 @@ impl SnapshotModule {
 
         let mut mapping = self.new_maps.lock().unwrap();
 
-        let interval = Interval::new(u64::from(start), u64::from(start) + (size as u64));
+        let interval = Interval::new(u64::from(start), u64::from(start).saturating_add(size as u64));
         let mut found = vec![]; //  TODO optimize
         for entry in mapping.tree.query(interval) {
             found.push((*entry.interval, entry.value.perms));
@@ -765,8 +766,11 @@ impl SnapshotModule {
             to_unmap.push((*entry.interval, entry.value.changed, entry.value.perms));
         }
         for (i, ..) in to_unmap {
-            qemu.unmap(i.start as GuestAddr, (i.end - i.start) as usize)
-                .unwrap();
+            if i.end > i.start {
+                let _ = qemu.unmap(i.start as GuestAddr, (i.end - i.start) as usize);
+            }
+            // qemu.unmap(i.start as GuestAddr, (i.end - i.start) as usize)
+            //     .unwrap();
             new_maps.tree.delete(i);
         }
 

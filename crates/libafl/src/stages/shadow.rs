@@ -73,6 +73,7 @@ where
         state: &mut S,
         manager: &mut EM,
     ) -> Result<(), Error> {
+        
         start_timer!(state);
         let input = state.current_input_cloned()?;
 

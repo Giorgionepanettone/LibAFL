@@ -394,23 +394,24 @@ impl<I> InMemoryOnDiskCorpus<I> {
         if self.locking {
             let lockfile_name = format!(".{file_name}");
             let lockfile_path = self.dir_path.join(lockfile_name);
+            {
+                let mut lockfile = try_create_new(&lockfile_path)?.unwrap_or(
+                    OpenOptions::new()
+                        .write(true)
+                        .read(true)
+                        .open(&lockfile_path)?,
+                );
+                lockfile.lock_exclusive()?;
 
-            let mut lockfile = try_create_new(&lockfile_path)?.unwrap_or(
-                OpenOptions::new()
-                    .write(true)
-                    .read(true)
-                    .open(&lockfile_path)?,
-            );
-            lockfile.lock_exclusive()?;
+                let mut old_ctr = String::new();
+                lockfile.read_to_string(&mut old_ctr)?;
+                if !old_ctr.is_empty() {
+                    ctr = old_ctr.trim().parse::<u32>()? + 1;
+                }
 
-            let mut old_ctr = String::new();
-            lockfile.read_to_string(&mut old_ctr)?;
-            if !old_ctr.is_empty() {
-                ctr = old_ctr.trim().parse::<u32>()? + 1;
+                lockfile.seek(SeekFrom::Start(0))?;
+                lockfile.write_all(ctr.to_string().as_bytes())?;
             }
-
-            lockfile.seek(SeekFrom::Start(0))?;
-            lockfile.write_all(ctr.to_string().as_bytes())?;
         }
 
         if testcase.file_path().is_none() {
