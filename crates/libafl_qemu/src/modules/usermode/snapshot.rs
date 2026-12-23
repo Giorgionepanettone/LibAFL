@@ -473,7 +473,7 @@ impl SnapshotModule {
                     // if self.brk is not aligned this call will return an error
                     // and it will page align this unmap_sz too (but it is already aligned for us)
                     // look at target_munmap in qemu-libafl-bridge
-                    qemu.unmap(self.brk, unmap_sz).unwrap();
+                    qemu.unmap(old_page_boundary, unmap_sz).unwrap();
                 }
             }
 
